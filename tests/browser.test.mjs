@@ -51,3 +51,11 @@ test('alternative unfiltered file selection imports a local JSON model',{timeout
  const chooser=page.waitForEvent('filechooser');await page.locator('#alternateProjectOpen').click();await (await chooser).setFiles({name:'synthetic.json',mimeType:'application/octet-stream',buffer:Buffer.from(JSON.stringify(model))});
  await page.locator('#settingsDialog').waitFor({state:'hidden'});await saved();assert.match(await page.locator('#projectTitle').innerText(),/Synthetic alternative/);await page.waitForFunction(()=>document.getElementById('importNotice').textContent.includes('Objekt geladen'));
 }));
+
+test('share target POST is intercepted offline and imported only after confirmation',{timeout:120000},async()=>withApp(async(page,context,saved)=>{
+ await page.evaluate(async()=>{await navigator.serviceWorker.ready});await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+ const model=await page.evaluate(()=>({...JSON.parse(JSON.stringify(project)),id:'synthetic-share-target',title:'Synthetic share target'}));
+ await context.setOffline(true);
+ await page.evaluate(model=>{let form=new FormData();form.append('project',new Blob([JSON.stringify(model)],{type:'application/json'}),'synthetic.json');return fetch('./share-inbox',{method:'POST',body:form,redirect:'manual'}).then(r=>{if(r.type!=='opaqueredirect'&&r.status!==303)throw Error('Unexpected share response '+r.status)})},model);
+ await page.reload({waitUntil:'domcontentloaded'});await saved();await page.locator('#shareInboxPanel').waitFor({state:'visible'});assert.doesNotMatch(await page.locator('#projectTitle').innerText(),/Synthetic share target/);await page.locator('#shareInboxImport').click();await page.waitForFunction(()=>document.getElementById('projectTitle').textContent.includes('Synthetic share target'));await page.locator('#shareInboxPanel').waitFor({state:'hidden'});await saved();await context.setOffline(false);
+}));
